@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { globalPeriod } from '@/logic/period.svelte'
+  import { globalRange } from '@/logic/period.svelte'
   import { applyWindow, historyWindow, periodLabels, windowKey } from '@/lib/historyWindow'
-  import { flowAt, net } from '@/lib/analysis'
   import { api } from '@/logic/api/client'
   import type { Series } from '@/logic/api/types'
   import Chart, { type ChartSeries } from '@/components/Chart/Chart.svelte'
@@ -38,9 +37,9 @@
     { value: 'stored', label: 'In storage', day: true },
   ]
 
-  // Charts follow the app-wide period (lib/historyWindow), and the figures table shows it.
-  const period = $derived(globalPeriod.value)
-  const win = $derived(historyWindow(period, clock.info?.date))
+  // Charts follow the app-wide range (lib/range), and the figures table shows it.
+  const range = $derived(globalRange.at(clock.info?.date))
+  const win = $derived(historyWindow(range, clock.info?.date))
   let picked = $state<Measure>(load('compare.measure', 'produced'))
   $effect(() => save('compare.measure', picked))
   const measureOptions = MEASURES.map(({ value, label }) => ({ value, label }))
@@ -80,10 +79,10 @@
   const signed = (n: number | null) => (n === null ? '–' : n === 0 ? '0' : formatSigned(n))
 
   const figuresCsv = () => ({
-    header: ['Product', 'Id', 'Quantity', 'Stored', 'Storage capacity', `Produced (${globalPeriod.label})`, `Consumed (${globalPeriod.label})`, `Net (${globalPeriod.label})`],
+    header: ['Product', 'Id', 'Quantity', 'Stored', 'Storage capacity', `Produced (${range.label})`, `Consumed (${range.label})`, `Net (${range.label})`],
     rows: chosen.map((id) => {
       const s = data.stats[id] ?? {}
-      return [nameOf(id), id, s.quantity, s.stored, s.storageCapacity, flowAt(s.produced, period), flowAt(s.consumed, period), net(s, period)]
+      return [nameOf(id), id, s.quantity, s.stored, s.storageCapacity, data.totals.get(id, 'produced'), data.totals.get(id, 'consumed'), data.totals.net(id)]
     }),
   })
 </script>
@@ -118,7 +117,7 @@
   </Panel>
 
   {#if chosen.length && data.loaded}
-    <Panel title="Figures" note={globalPeriod.label} flush>
+    <Panel title="Figures" note={range.label} flush>
       {#snippet actions()}
         <CsvButton name="compare figures" label="Download current figures as CSV" table={figuresCsv} />
       {/snippet}
@@ -138,7 +137,7 @@
           <tbody>
             {#each chosen as id, i (id)}
               {@const s = data.stats[id] ?? {}}
-              {@const n = net(s, period)}
+              {@const n = data.totals.net(id)}
               <tr>
                 <td>
                   <a class="group flex w-fit items-center gap-2 font-medium text-ink" href={href.product(id)}>
@@ -149,8 +148,8 @@
                 </td>
                 <td class="num font-semibold">{formatNumber(s.quantity)}</td>
                 <td><StorageBar productId={id} stored={s.stored} capacity={s.storageCapacity} /></td>
-                <td class="num">{formatNumber(flowAt(s.produced, period))}</td>
-                <td class="num">{formatNumber(flowAt(s.consumed, period))}</td>
+                <td class="num">{formatNumber(data.totals.get(id, 'produced'))}</td>
+                <td class="num">{formatNumber(data.totals.get(id, 'consumed'))}</td>
                 <td class={['num', NET_CLASS[netTone(n)]]}>{signed(n)}</td>
               </tr>
             {/each}
@@ -161,7 +160,7 @@
       <ul class="md:hidden" aria-label="Current figures of the compared products">
         {#each chosen as id, i (id)}
           {@const s = data.stats[id] ?? {}}
-          {@const n = net(s, period)}
+          {@const n = data.totals.net(id)}
           <li class="flex flex-col gap-2 border-b border-line px-3 py-3 last:border-b-0">
             <div class="flex items-center gap-2">
               <span class="h-1 w-4 flex-none rounded-full" style:background="var({catColor(i)})" aria-hidden="true"></span>
@@ -175,11 +174,11 @@
               <span class="font-semibold text-ink">{formatNumber(s.quantity)}</span>
               <StorageBar productId={id} stored={s.stored} capacity={s.storageCapacity} width="5rem" />
               <span class="inline-flex items-center gap-1.5" title="Produced">
-                <span class="h-1 w-3 rounded-full bg-produced" aria-hidden="true"></span>{formatNumber(flowAt(s.produced, period))}
+                <span class="h-1 w-3 rounded-full bg-produced" aria-hidden="true"></span>{formatNumber(data.totals.get(id, 'produced'))}
                 <span class="sr-only">produced</span>
               </span>
               <span class="inline-flex items-center gap-1.5" title="Consumed">
-                <span class="h-1 w-3 rounded-full bg-consumed" aria-hidden="true"></span>{formatNumber(flowAt(s.consumed, period))}
+                <span class="h-1 w-3 rounded-full bg-consumed" aria-hidden="true"></span>{formatNumber(data.totals.get(id, 'consumed'))}
                 <span class="sr-only">consumed</span>
               </span>
             </div>

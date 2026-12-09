@@ -70,7 +70,7 @@
       type="button"
       class={[
         'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[3px] font-medium whitespace-nowrap',
-        'text-ink-2 transition-colors duration-100 hover:enabled:text-ink motion-reduce:transition-none',
+        'text-ink-2 transition-colors duration-100 hover:enabled:not-aria-pressed:text-ink motion-reduce:transition-none',
         'disabled:cursor-default disabled:opacity-50',
         'aria-pressed:bg-sel aria-pressed:text-sel-ink',
         size === 'sm' ? 'text-2xs' : 'text-xs',

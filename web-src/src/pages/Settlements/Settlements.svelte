@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { globalPeriod } from '@/logic/period.svelte'
+  import { globalRange } from '@/logic/period.svelte'
+  import { RangeTotals } from '@/lib/live/rangeTotals.svelte'
   import ArrowRight from '@lucide/svelte/icons/arrow-right'
   import { flowAt } from '@/lib/analysis'
   import { api } from '@/logic/api/client'
@@ -27,10 +28,10 @@
   const clock = getClock()
   const data = getGameData()
 
-  const period = $derived(globalPeriod.value)
-  // Charts follow the period (see lib/historyWindow): months around it, its year, or every year.
-  const win = $derived(historyWindow(period, clock.info?.date))
-  const periodLabel = $derived(globalPeriod.label)
+  const range = $derived(globalRange.at(clock.info?.date))
+  // Charts follow the range (lib/range chartSpan).
+  const win = $derived(historyWindow(range, clock.info?.date))
+  const periodLabel = $derived(range.label)
 
   // ---- data ----
   const flows = new LiveResource(
@@ -38,6 +39,7 @@
     () => null,
     async (_, signal) => (await api.stats({ series: ['consumedBySettlements', 'producedBySettlements'] }, signal)).products,
   )
+  const totals = new RangeTotals(clock, () => ({ range, series: ['consumedBySettlements', 'producedBySettlements'] }), () => flows.data)
   const lifetime = new LiveResource(clock, () => null, (_, signal) => api.sources({ period: 'lifetime' }, signal))
 
   const groups = $derived(classifySettlement(new Set(data.products.map((p) => p.id)), flows.data ?? {}))
@@ -63,8 +65,10 @@
   // ---- helpers ----
   const name = (id: string) => data.byId.get(id)?.name ?? id
   const st = (id: string) => data.stats[id] ?? {}
-  const used = (id: string, p: FlowPeriod = period) => flowAt(flows.data?.[id]?.consumedBySettlements, p) ?? 0
-  const given = (id: string, p: FlowPeriod = period) => flowAt(flows.data?.[id]?.producedBySettlements, p) ?? 0
+  // Over the range, or over one of the game's own periods (`p`: last month's rate for "lasts").
+  const used = (id: string, p?: FlowPeriod) =>
+    (p ? flowAt(flows.data?.[id]?.consumedBySettlements, p) : totals.get(id, 'consumedBySettlements')) ?? 0
+  const given = (id: string) => totals.get(id, 'producedBySettlements') ?? 0
   const sum = (values: number[]) => values.reduce((a, v) => a + v, 0)
 
   /** Months the stock covers at last month's settlement use. */
@@ -131,7 +135,7 @@
 </PageHeader>
 
 <!-- Population and health from the ControlRoom mod; renders nothing without it (the wrapper then collapses). -->
-<div class="mb-4 flex flex-col gap-4 empty:hidden"><PopulationHealth {period} /></div>
+<div class="mb-4 flex flex-col gap-4 empty:hidden"><PopulationHealth {range} /></div>
 
 {#if !flows.data}
   <p class="text-sm text-muted">{flows.error ?? 'Loading…'}</p>

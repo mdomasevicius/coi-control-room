@@ -2,6 +2,8 @@ import { api } from '@/logic/api/client'
 import type { Product, ProductStats, Series } from '@/logic/api/types'
 import type { GameClock } from '@/lib/live/clock.svelte'
 import { LiveResource } from '@/lib/live/resource.svelte'
+import { RangeTotals } from '@/lib/live/rangeTotals.svelte'
+import { globalRange } from '@/logic/period.svelte'
 
 export const CORE_SERIES: Series[] = ['quantity', 'stored', 'storageCapacity', 'produced', 'consumed']
 
@@ -35,8 +37,15 @@ export class GameData {
   }
   readonly byId = $derived(new Map(this.products.map((p) => [p.id, p])))
   readonly pinnedSet = $derived(new Set(this.pinnedIds))
+  /** Produced and consumed per product over the app-wide range. */
+  readonly totals: RangeTotals
 
   constructor(clock: GameClock) {
+    this.totals = new RangeTotals(
+      clock,
+      () => ({ range: globalRange.at(clock.info?.date), series: ['produced', 'consumed'] }),
+      () => this.#res.data?.stats,
+    )
     this.#res = new LiveResource(
       clock,
       () => null,

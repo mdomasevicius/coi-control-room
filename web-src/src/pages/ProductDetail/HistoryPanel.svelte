@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { globalPeriod } from '@/logic/period.svelte'
+  import { globalRange } from '@/logic/period.svelte'
   import { applyWindow, historyWindow, periodLabels, windowKey } from '@/lib/historyWindow'
   import { api } from '@/logic/api/client'
   import Chart from '@/components/Chart/Chart.svelte'
@@ -11,9 +11,8 @@
 
   const clock = getClock()
 
-  // Follows the app-wide period like every other chart (lib/historyWindow): the last 12 months, this or last year's
-  // months, or every year for lifetime.
-  const win = $derived(historyWindow(globalPeriod.value, clock.info?.date))
+  // Follows the app-wide range like every other chart (lib/range chartSpan).
+  const win = $derived(historyWindow(globalRange.at(clock.info?.date), clock.info?.date))
   const history = new LiveResource(
     clock,
     () => ({ id, key: windowKey(win) }),

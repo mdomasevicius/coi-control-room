@@ -9,7 +9,7 @@
 </script>
 
 <script lang="ts">
-  import { globalPeriod } from '@/logic/period.svelte'
+  import { globalRange } from '@/logic/period.svelte'
   import { KIND_LABELS } from '@/lib/analysis'
   import { api } from '@/logic/api/client'
   import Search from '@lucide/svelte/icons/search'
@@ -30,7 +30,7 @@
   import { LiveResource } from '@/lib/live/resource.svelte'
 
   const clock = getClock()
-  const period = $derived(globalPeriod.value)
+  const range = $derived(globalRange.at(clock.info?.date))
   const data = getGameData()
 
   $effect(() => {
@@ -164,7 +164,7 @@
     {#if data.loaded}
       <span class="ml-auto flex items-center gap-2">
         <span class="text-xs text-muted tabular-nums">{visible.length} of {data.products.length} shown</span>
-        <CsvButton name="products {period}" label="Download shown products as CSV" table={() => productCsv(visible, data.stats, period)} />
+        <CsvButton name="products {range.preset.id}" label="Download shown products as CSV" table={() => productCsv(visible, data.stats, data.totals, range.label)} />
       </span>
     {/if}
   </div>
@@ -195,7 +195,7 @@
       caption="Unlocked products"
       products={visible}
       stats={data.stats}
-      period={period}
+      totals={data.totals}
       trends={trends.data}
       showKind
       defaultSort="name"

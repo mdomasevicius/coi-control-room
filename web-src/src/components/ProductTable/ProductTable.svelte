@@ -1,11 +1,11 @@
 <script lang="ts" module>
-  import { fill, flowAt, KIND_LABELS, monthsLeft, net, PERIODS } from '@/lib/analysis'
-  import type { FlowPeriod, Product, ProductStats } from '@/logic/api/types'
+  import { fill, KIND_LABELS, monthsLeft } from '@/lib/analysis'
+  import type { Product, ProductStats } from '@/logic/api/types'
   import type { CsvTable } from '@/lib/csv'
+  import type { RangeTotals } from '@/lib/live/rangeTotals.svelte'
 
   /** The table's figures as CSV (for a CsvButton next to the table): one row per product, raw numbers. */
-  export function productCsv(products: Product[], stats: Record<string, ProductStats>, period: FlowPeriod): CsvTable {
-    const p = PERIODS.find(([v]) => v === period)?.[1].toLowerCase() ?? period
+  export function productCsv(products: Product[], stats: Record<string, ProductStats>, totals: RangeTotals, p: string): CsvTable {
     return {
       header: ['Product', 'Id', 'Kind', 'Quantity', 'Stored', 'Storage capacity', `Produced (${p})`, `Consumed (${p})`, `Net (${p})`],
       rows: products.map((x) => {
@@ -17,9 +17,9 @@
           s.quantity,
           s.stored,
           s.storageCapacity,
-          flowAt(s.produced, period),
-          flowAt(s.consumed, period),
-          net(s, period),
+          totals.get(x.id, 'produced'),
+          totals.get(x.id, 'consumed'),
+          totals.net(x.id),
         ]
       }),
     }
@@ -46,7 +46,7 @@
   let {
     products,
     stats,
-    period,
+    totals,
     trends = null,
     showKind = false,
     defaultSort = 'order',
@@ -59,7 +59,8 @@
   }: {
     products: Product[]
     stats: Record<string, ProductStats>
-    period: FlowPeriod
+    /** Produced and consumed over the selected range. */
+    totals: RangeTotals
     /** Monthly produced/consumed per product (last 12 finished months + current). */
     trends?: Record<string, { produced?: number[]; consumed?: number[] }> | null
     showKind?: boolean
@@ -99,11 +100,11 @@
       case 'fill':
         return fill(s) ?? -Infinity
       case 'produced':
-        return flowAt(s.produced, period) ?? -Infinity
+        return totals.get(p.id, 'produced') ?? -Infinity
       case 'consumed':
-        return flowAt(s.consumed, period) ?? -Infinity
+        return totals.get(p.id, 'consumed') ?? -Infinity
       case 'net':
-        return net(s, period) ?? -Infinity
+        return totals.net(p.id) ?? -Infinity
       default:
         return 0
     }
@@ -301,7 +302,7 @@
     <tbody>
       {#each rows as p, idx (p.id)}
         {@const s = stats[p.id] ?? {}}
-        {@const n = net(s, period)}
+        {@const n = totals.net(p.id)}
         {@const t = trends?.[p.id]}
         <tr
           class={[
@@ -341,8 +342,8 @@
           {#if showKind}<td class="text-ink-2">{KIND_LABELS[p.kind] ?? p.kind}</td>{/if}
           <td class="num font-semibold">{formatNumber(s.quantity)}</td>
           <td><StorageBar productId={p.id} stored={s.stored} capacity={s.storageCapacity} /></td>
-          <td class="num">{formatNumber(flowAt(s.produced, period))}</td>
-          <td class="num">{formatNumber(flowAt(s.consumed, period))}</td>
+          <td class="num">{formatNumber(totals.get(p.id, 'produced'))}</td>
+          <td class="num">{formatNumber(totals.get(p.id, 'consumed'))}</td>
           <td class={['num', n !== null && n > 0 && 'text-pos', n !== null && n < 0 && 'text-neg']} title={stockNote(s)}>
             {n === null ? '–' : n === 0 ? '0' : formatSigned(n)}
           </td>
@@ -390,7 +391,7 @@
   <ul aria-label={caption}>
     {#each rows as p, idx (p.id)}
       {@const s = stats[p.id] ?? {}}
-      {@const n = net(s, period)}
+      {@const n = totals.net(p.id)}
       {@const t = trends?.[p.id]}
       <li class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 border-b border-line px-3 py-3 last:border-b-0">
         {#if reordering}{@render moveControls(p.id, p.name, idx)}{:else if checks}<span class="flex items-center"
@@ -412,11 +413,11 @@
           </div>
           <div class="flex items-center gap-3 text-sm text-ink-2 tabular-nums">
             <span class="inline-flex items-center gap-1.5" title="Produced">
-              <span class="h-1 w-3 rounded-full bg-produced" aria-hidden="true"></span>{formatNumber(flowAt(s.produced, period))}
+              <span class="h-1 w-3 rounded-full bg-produced" aria-hidden="true"></span>{formatNumber(totals.get(p.id, 'produced'))}
               <span class="sr-only">produced</span>
             </span>
             <span class="inline-flex items-center gap-1.5" title="Consumed">
-              <span class="h-1 w-3 rounded-full bg-consumed" aria-hidden="true"></span>{formatNumber(flowAt(s.consumed, period))}
+              <span class="h-1 w-3 rounded-full bg-consumed" aria-hidden="true"></span>{formatNumber(totals.get(p.id, 'consumed'))}
               <span class="sr-only">consumed</span>
             </span>
             {#if showKind}<span class="truncate text-xs text-muted">{KIND_LABELS[p.kind] ?? p.kind}</span>{/if}

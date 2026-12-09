@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { globalPeriod } from '@/logic/period.svelte'
+  import { globalRange } from '@/logic/period.svelte'
+  import { breakdownNote } from '@/lib/range'
   import Box from '@lucide/svelte/icons/box'
   import Flame from '@lucide/svelte/icons/flame'
   import Hammer from '@lucide/svelte/icons/hammer'
@@ -18,7 +19,9 @@
 
   const clock = getClock()
 
-  const period = $derived(globalPeriod.value)
+  // The game has sources only for its own periods: the one closest to the range (lib/range).
+  const range = $derived(globalRange.at(clock.info?.date))
+  const period = $derived(range.breakdown)
 
   const sources = new LiveResource(
     clock,
@@ -55,7 +58,7 @@
     'grid grid-cols-[2rem_minmax(0,1fr)_3.5rem_2.75rem] items-center gap-x-3 sm:grid-cols-[2rem_minmax(0,1fr)_minmax(3rem,8rem)_3.5rem_2.75rem]'
 </script>
 
-<Panel title="Sources and uses" note={globalPeriod.label}>
+<Panel title="Sources and uses" note={breakdownNote(range)}>
   {#if sources.data && sources.dataParams?.id === id}
     {@const src = sources.data.products[id]}
     {@const names = sources.data.names}

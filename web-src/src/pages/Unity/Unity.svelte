@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { globalPeriod } from '@/logic/period.svelte'
-  import type { FlowPeriod } from '@/logic/api/types'
+  import { globalRange } from '@/logic/period.svelte'
+  import { modAt, modWindow, type ModWindow } from '@/lib/modWindow'
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import { api, ApiError } from '@/logic/api/client'
-  import { addPeriods, parseGameDate } from '@/logic/api/gameDate'
   import type { UnityCategory, UnityHistoryResponse, UnityRecord, UnityResolution } from '@/logic/api/types'
   import Chart, { type ChartSeries } from '@/components/Chart/Chart.svelte'
   import Icon from '@/components/Icon/Icon.svelte'
@@ -20,9 +19,10 @@
   // /api/v1 has none of this; it comes from the ControlRoom mod (/api/mods/control-room/unity).
   const clock = getClock()
 
-  // The app-wide period. The game's Unity stats have no "this month"; that one comes from its this-month ledger.
-  const period = $derived(globalPeriod.value)
-  const periodLabel = $derived(globalPeriod.label)
+  // The app-wide range. The game's Unity stats have no "this month" (that one comes from its this-month ledger), and
+  // ranges it doesn't keep are summed from monthly history (lib/modWindow modAt).
+  const range = $derived(globalRange.at(clock.info?.date))
+  const periodLabel = $derived(range.label)
 
   // ---- numbers: Unity runs in fractions (0.25 a lab), so keep two decimals ----
   const nf = new Intl.NumberFormat('en', { maximumFractionDigits: 2 })
@@ -43,32 +43,8 @@
   // ---- data ----
   const unity = new LiveResource(clock, () => null, (_, signal) => fromMod(() => api.unity(signal)))
 
-  // Charts follow the period: the last 12 months, last year's 12 months, or every year for lifetime. History series
-  // start with the newest completed period, so "last year" skips this year's completed months first.
-  const today = $derived(clock.info ? parseGameDate(clock.info.date) : null)
-  interface Window {
-    resolution: UnityResolution
-    skip: number
-    take: number
-    title: string
-    /** Label of the period `i` steps back (0 = newest completed). */
-    label: (i: number) => string
-  }
-  const win: Window | null = $derived.by(() => {
-    if (!today) return null
-    const monthStart = { year: today.year, month: today.month, day: 1 }
-    const monthLabel = (i: number) => {
-      const d = addPeriods(monthStart, 'month', -(i + 1))
-      return `Y${d.year} M${d.month}`
-    }
-    if (period === 'lifetime' && today.year > 1) {
-      return { resolution: 'years', skip: 0, take: today.year - 1, title: 'All years', label: (i) => `Y${today.year - 1 - i}` }
-    }
-    if (period === 'lastYear') {
-      return { resolution: 'months', skip: today.month - 1, take: 12, title: `Y${today.year - 1}`, label: monthLabel }
-    }
-    return { resolution: 'months', skip: 0, take: 12, title: 'Last 12 months', label: monthLabel }
-  })
+  // Charts follow the range (lib/range chartSpan).
+  const win = $derived(modWindow(range, clock.info?.date))
   const history = new LiveResource(
     clock,
     () => (win ? `${win.resolution}:${Math.min(1000, win.skip + win.take)}` : null),
@@ -78,8 +54,17 @@
       return fromMod(() => api.unityHistory(resolution as UnityResolution, Number(count), signal))
     },
   )
-  // Sparklines always show the last 12 completed months, whatever the period.
+  // Sparklines always show the last 12 completed months, whatever the range.
   const monthly = new LiveResource(clock, () => null, (_, signal) => fromMod(() => api.unityHistory('months', 12, signal)))
+  // Complete months for ranges the game doesn't keep (3M, 6M, …).
+  const rolling = new LiveResource(
+    clock,
+    () => (range.native ? null : range.last),
+    async (n, signal) => (n ? fromMod(() => api.unityHistory('months', n, signal)) : null),
+  )
+  const rollingById = $derived(
+    rolling.dataParams === (range.native ? null : range.last) ? new Map((rolling.data?.categories ?? []).map((c) => [c.id, c])) : null,
+  )
 
   // ---- categories ----
   /** The game's "Ignore" bucket stays out of every total, as in its own Unity window. */
@@ -99,10 +84,12 @@
     }
     return out
   })
-  const generated = (c: UnityCategory, p: FlowPeriod = period) =>
-    p === 'thisMonth' ? (thisMonth.get(c.id)?.generated ?? 0) : (c.generated?.[p] ?? 0)
-  const spent = (c: UnityCategory, p: FlowPeriod = period) =>
-    p === 'thisMonth' ? (thisMonth.get(c.id)?.consumed ?? 0) : (c.consumed?.[p] ?? 0)
+  const over = (c: UnityCategory, key: 'generated' | 'consumed') =>
+    range.native === 'thisMonth'
+      ? (thisMonth.get(c.id)?.[key] ?? 0)
+      : (modAt(range, { periods: c[key], months: rollingById?.get(c.id)?.[key] }, 'sum') ?? 0)
+  const generated = (c: UnityCategory) => over(c, 'generated')
+  const spent = (c: UnityCategory) => over(c, 'consumed')
   const sum = (values: number[]) => values.reduce((a, v) => a + v, 0)
 
   const sources = $derived(counted.filter((c) => generated(c) > 0).sort((a, b) => generated(b) - generated(a)))
@@ -149,7 +136,7 @@
   const totalMissing = $derived(sum(missing.map((l) => l.missing)))
 
   // ---- charts: one series per active category, entity colors (slots 3+) ----
-  function rowsOf(h: UnityHistoryResponse, w: Window, key: 'generated' | 'consumed') {
+  function rowsOf(h: UnityHistoryResponse, w: ModWindow, key: 'generated' | 'consumed') {
     return h.categories
       .filter((c) => !c.ignoreInStats)
       .map((c) => ({ name: c.name, values: (c[key] ?? []).slice(w.skip, w.skip + w.take).reverse() }))
@@ -171,8 +158,8 @@
       from = Math.max(0, (first ?? n) - 1)
     }
     return {
-      // Oldest first; w.label counts back from the newest completed period, which the data skipped `w.skip` of.
-      labels: Array.from({ length: n - from }, (_, i) => w.label(w.skip + n - 1 - (i + from))),
+      // Oldest first; a young game has fewer periods than the window, so take the newest labels.
+      labels: w.labels.slice(w.take - n).slice(from),
       generated: toSeries(gen, from, '--series-produced'),
       spent: toSeries(spent, from, '--series-consumed'),
     }

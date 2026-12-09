@@ -2,9 +2,9 @@
 // mining & fuel. Each picks the products with a non-zero lifetime value in its series, charts their monthly
 // history and lists the buildings that `sources` names for them.
 import { topSeries } from '@/lib/topSeries'
-import { addPeriods, DAYS_PER_MONTH, MONTHS_PER_YEAR, parseGameDate } from '@/logic/api/gameDate'
+import { addPeriods, DAYS_PER_MONTH, parseGameDate } from '@/logic/api/gameDate'
 import type { ChartSeries } from '@/components/Chart/Chart.svelte'
-import type { FlowPeriod, FlowSeries, HistoryResponse, ProductStats, SourcesResponse } from '@/logic/api/types'
+import type { FlowSeries, HistoryResponse, ProductStats, SourcesResponse } from '@/logic/api/types'
 
 const lifetime = (s: ProductStats | undefined, key: FlowSeries) => s?.[key]?.[4] ?? 0
 
@@ -24,21 +24,6 @@ export function monthLabels(h: HistoryResponse): string[] {
     const d = addPeriods(start, 'month', i)
     return `Y${d.year} M${d.month}`
   })
-}
-
-/**
- * How many months a flow period spans on `date` ("Y-M-D"), counting the days elapsed in periods in progress, so a
- * period's total can be turned into a monthly rate. Lifetime counts from the game's first day, 1-1-1.
- */
-export function periodMonths(period: FlowPeriod, date: string | undefined): number | null {
-  if (period === 'lastMonth') return 1
-  if (period === 'lastYear') return MONTHS_PER_YEAR
-  if (!date) return null
-  const d = parseGameDate(date)
-  const inMonth = d.day / DAYS_PER_MONTH
-  if (period === 'thisMonth') return inMonth
-  if (period === 'thisYear') return d.month - 1 + inMonth
-  return (d.year - 1) * MONTHS_PER_YEAR + d.month - 1 + inMonth
 }
 
 /** Months `stock` lasts when `used` goes in `months`; null when nothing is used. */

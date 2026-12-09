@@ -31,11 +31,3 @@ export const KIND_LABELS: Record<string, string> = {
   molten: 'Molten',
   virtual: 'Virtual',
 }
-
-export const PERIODS: [FlowPeriod, string][] = [
-  ['lastMonth', 'Last month'],
-  ['thisMonth', 'This month'],
-  ['thisYear', 'This year'],
-  ['lastYear', 'Last year'],
-  ['lifetime', 'Lifetime'],
-]

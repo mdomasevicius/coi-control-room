@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { globalPeriod } from '@/logic/period.svelte'
+  import { globalRange } from '@/logic/period.svelte'
   import type { Snippet } from 'svelte'
   import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down'
   import Button from '@/components/Button/Button.svelte'
@@ -27,7 +27,7 @@
   const clock = getClock()
   const data = getGameData()
 
-  const period = $derived(globalPeriod.value)
+  const range = $derived(globalRange.at(clock.info?.date))
 
   const pinned = $derived(data.pinnedIds.map((id) => data.byId.get(id)).filter((p) => p !== undefined))
 
@@ -236,10 +236,10 @@
   {/if}
 
   <div class="grid items-start gap-4">
-    <Panel title="Pinned" note={globalPeriod.label} flush>
+    <Panel title="Pinned" note={range.label} flush>
       {#snippet actions()}
         {#if pinned.length}
-          <CsvButton name="pinned {period}" label="Download pinned products as CSV" table={() => productCsv(pinned, data.stats, period)} />
+          <CsvButton name="pinned {range.preset.id}" label="Download pinned products as CSV" table={() => productCsv(pinned, data.stats, data.totals, range.label)} />
         {/if}
         {#if pinned.length > 1 && !READ_ONLY}
           <Button
@@ -265,7 +265,7 @@
           caption="Pinned products"
           products={pinned}
           stats={data.stats}
-          {period}
+          totals={data.totals}
           trends={trends.data}
           {reordering}
           reorder={(id, i) => void data.reorderPin(id, i)}

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { globalPeriod } from '@/logic/period.svelte'
+  import { globalRange } from '@/logic/period.svelte'
+  import BreakdownNotice from '@/components/BreakdownNotice/BreakdownNotice.svelte'
   import ArrowRight from '@lucide/svelte/icons/arrow-right'
   import { api } from '@/logic/api/client'
   import Icon from '@/components/Icon/Icon.svelte'
@@ -16,7 +17,9 @@
   const clock = getClock()
   const data = getGameData()
 
-  const period = $derived(globalPeriod.value)
+  // The game has sources only for its own periods: the one closest to the range (lib/range).
+  const range = $derived(globalRange.at(clock.info?.date))
+  const period = $derived(range.breakdown)
 
   const sources = new LiveResource(clock, () => period, (p, signal) => api.sources({ period: p }, signal))
 
@@ -58,6 +61,7 @@
 {/snippet}
 
 <div class="flex flex-col gap-4">
+  <BreakdownNotice {range} />
 
   {#if !sources.data}
     <p class="text-sm text-muted">{sources.error ?? 'Loading…'}</p>

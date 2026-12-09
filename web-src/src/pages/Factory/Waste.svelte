@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { globalPeriod } from '@/logic/period.svelte'
-  import { flowAt } from '@/lib/analysis'
+  import { globalRange } from '@/logic/period.svelte'
+  import { RangeTotals } from '@/lib/live/rangeTotals.svelte'
   import { api } from '@/logic/api/client'
   import type { FlowSeries } from '@/logic/api/types'
   import Chart from '@/components/Chart/Chart.svelte'
@@ -19,10 +19,12 @@
   const clock = getClock()
   const data = getGameData()
 
-  const period = $derived(globalPeriod.value)
-  // Charts follow the period (see lib/historyWindow): months around it, its year, or every year.
-  const win = $derived(historyWindow(period, clock.info?.date))
-  const periodLabel = $derived(globalPeriod.label)
+  const range = $derived(globalRange.at(clock.info?.date))
+  // Building breakdowns (sources) exist only for the game's own periods: the closest one (lib/range).
+  const period = $derived(range.breakdown)
+  // Charts follow the range (lib/range chartSpan).
+  const win = $derived(historyWindow(range, clock.info?.date))
+  const periodLabel = $derived(range.label)
 
   const AIR = 'Product_Virtual_PollutedAir'
   const WATER = 'Product_Virtual_PollutedWater'
@@ -50,7 +52,8 @@
   )
 
   const name = (id: string) => data.byId.get(id)?.name ?? id
-  const flow = (id: string, key: FlowSeries) => flowAt(flows.data?.[id]?.[key], period) ?? 0
+  const totals = new RangeTotals(clock, () => ({ range, series: ['dumped', 'produced'] }), () => flows.data)
+  const flow = (id: string, key: FlowSeries) => totals.get(id, key) ?? 0
   const byPeriod = (list: string[], key: FlowSeries) => [...list].sort((a, b) => flow(b, key) - flow(a, key))
   const dumpedSorted = $derived(byPeriod(dumped, 'dumped'))
   const totalDumped = $derived(dumped.reduce((a, id) => a + flow(id, 'dumped'), 0))

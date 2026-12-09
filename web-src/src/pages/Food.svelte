@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { globalPeriod } from '@/logic/period.svelte'
+  import { globalRange } from '@/logic/period.svelte'
+  import { PERIOD_NAMES } from '@/lib/range'
+  import { RangeTotals } from '@/lib/live/rangeTotals.svelte'
   import { flowAt } from '@/lib/analysis'
   import { api } from '@/logic/api/client'
   import type { FlowPeriod } from '@/logic/api/types'
@@ -22,16 +24,23 @@
   const clock = getClock()
   const data = getGameData()
 
-  const period = $derived(globalPeriod.value)
-  // Charts follow the period (see lib/historyWindow): months around it, its year, or every year.
-  const win = $derived(historyWindow(period, clock.info?.date))
-  const periodLabel = $derived(globalPeriod.label)
+  const range = $derived(globalRange.at(clock.info?.date))
+  // Building breakdowns (sources) exist only for the game's own periods: the closest one (lib/range).
+  const period = $derived(range.breakdown)
+  // Charts follow the range (lib/range chartSpan).
+  const win = $derived(historyWindow(range, clock.info?.date))
+  const periodLabel = $derived(range.label)
 
   // ---- data ----
   const extra = new LiveResource(
     clock,
     () => null,
     async (_, signal) => (await api.stats({ series: ['consumedBySettlements', 'consumedByFarms'] }, signal)).products,
+  )
+  const extraTotals = new RangeTotals(
+    clock,
+    () => ({ range, series: ['consumedBySettlements', 'consumedByFarms'] }),
+    () => extra.data,
   )
   const lifetime = new LiveResource(clock, () => null, (_, signal) => api.sources({ period: 'lifetime' }, signal))
   const sources = new LiveResource(
@@ -77,10 +86,12 @@
   const ex = (id: string) => extra.data?.[id] ?? {}
   const sum = (values: (number | null)[]) => values.reduce<number>((a, v) => a + (v ?? 0), 0)
 
-  const eaten = (id: string, p: FlowPeriod = period) => flowAt(ex(id).consumedBySettlements, p) ?? 0
-  const produced = (id: string, p: FlowPeriod = period) => flowAt(st(id).produced, p) ?? 0
-  const consumed = (id: string, p: FlowPeriod = period) => flowAt(st(id).consumed, p) ?? 0
-  const byFarms = (id: string, p: FlowPeriod = period) => flowAt(ex(id).consumedByFarms, p) ?? 0
+  // Over the range, or over one of the game's own periods (`p`: last month's rate for "lasts").
+  const eaten = (id: string, p?: FlowPeriod) =>
+    (p ? flowAt(ex(id).consumedBySettlements, p) : extraTotals.get(id, 'consumedBySettlements')) ?? 0
+  const produced = (id: string) => data.totals.get(id, 'produced') ?? 0
+  const consumed = (id: string) => data.totals.get(id, 'consumed') ?? 0
+  const byFarms = (id: string, p?: FlowPeriod) => (p ? flowAt(ex(id).consumedByFarms, p) : extraTotals.get(id, 'consumedByFarms')) ?? 0
 
   function lasts(quantity: number | undefined, perMonth: number) {
     if (!perMonth) return '–'
@@ -91,7 +102,10 @@
   const NET_CLASS = { pos: 'text-pos', neg: 'text-neg', zero: '' } as const
   const netClass = (n: number) => NET_CLASS[n > 0 ? 'pos' : n < 0 ? 'neg' : 'zero']
 
-  /** Water collected from rain by farms in the selected period (farms show up as water producers). */
+  /**
+   * Water collected from rain by farms (farms show up as water producers). From the building breakdown, so over the
+   * game period closest to the range.
+   */
   function rainAtFarms(id: string) {
     const rows = sources.data?.products[id]?.produced.rows ?? []
     return sum(rows.map((r) => ('entity' in r && isFarmEntity(r.entity) ? r.quantity : 0)))
@@ -209,7 +223,7 @@
         label="Farm water"
         value={hasWater ? formatNumber(byFarms('Product_Water')) : '–'}
         valueClass={hasWater ? '' : 'text-muted'}
-        sub={hasWater ? `${formatNumber(rainAtFarms('Product_Water'))} from rain` : 'No farm uses water'}
+        sub={hasWater ? `${formatNumber(rainAtFarms('Product_Water'))} from rain${range.breakdownExact ? '' : ` (${PERIOD_NAMES[range.breakdown]})`}` : 'No farm uses water'}
       >
         {#snippet icon()}<Icon id="Product_Water" size={16} />{/snippet}
       </Stat>
@@ -409,7 +423,7 @@
       <Panel title="Farm output" note={periodLabel} flush>
         {#if farmOutput.length === 0}
           <p class="p-4 text-sm text-muted">
-            No harvest in this period. Farms harvest in batches, so try this year or lifetime.
+            No harvest in this period. Farms harvest in batches, so try YTD or All.
           </p>
         {:else}
           <ul class="flex flex-col">

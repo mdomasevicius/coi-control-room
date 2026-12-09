@@ -3,7 +3,8 @@
 // period, unlike /api/v1 history (oldest first, then the one in progress).
 import { ApiError } from '@/logic/api/client'
 import { addPeriods, parseGameDate } from '@/logic/api/gameDate'
-import type { FlowPeriod, UnityPeriod, UnityResolution } from '@/logic/api/types'
+import type { ModPeriods, UnityPeriod, UnityResolution } from '@/logic/api/types'
+import { chartSpan, meanLast, sumLast, type Range } from '@/lib/range'
 
 /**
  * The game's mod-side stats have no "this month"; pages build it from this month's finished days (`thisMonthDays`).
@@ -31,31 +32,48 @@ export interface ModWindow {
   labels: string[]
 }
 
-/**
- * The chart window a period shows: the last 12 months (last or this month), this year's months, last year's 12
- * months, or every year for lifetime.
- */
-export function modWindow(period: FlowPeriod, date: string | undefined): ModWindow | null {
+/** The chart window a range shows (see lib/range chartSpan), in the mod's newest-first series. */
+export function modWindow(range: Range, date: string | undefined): ModWindow | null {
   if (!date) return null
   const today = parseGameDate(date)
   const monthStart = { year: today.year, month: today.month, day: 1 }
-  const monthLabel = (back: number) => {
-    const d = addPeriods(monthStart, 'month', -(back + 1))
-    return `Y${d.year} M${d.month}`
-  }
-  const build = (resolution: UnityResolution, skip: number, take: number, title: string, label: (back: number) => string) => ({
-    resolution,
-    skip,
+  const { resolution, count, title } = chartSpan(range, date)
+  const label =
+    resolution === 'year'
+      ? (back: number) => `Y${today.year - 1 - back}`
+      : (back: number) => {
+          const d = addPeriods(monthStart, 'month', -(back + 1))
+          return `Y${d.year} M${d.month}`
+        }
+  const take = Math.min(1000, count)
+  return {
+    resolution: resolution === 'year' ? 'years' : 'months',
+    skip: 0,
     take,
     title,
-    labels: Array.from({ length: take }, (_, k) => label(skip + take - 1 - k)),
-  })
-  if (period === 'lifetime' && today.year > 1) {
-    return build('years', 0, Math.min(1000, today.year - 1), 'All years', (back) => `Y${today.year - 1 - back}`)
+    labels: Array.from({ length: take }, (_, k) => label(take - 1 - k)),
   }
-  if (period === 'lastYear') return build('months', today.month - 1, 12, `Y${today.year - 1}`, monthLabel)
-  if (period === 'thisYear' && today.month > 1) return build('months', 0, today.month - 1, `Y${today.year} so far`, monthLabel)
-  return build('months', 0, 12, 'Last 12 months', monthLabel)
+}
+
+/** Complete months of mod history a range needs (at least `min`, e.g. 12 for trend columns). */
+export const monthsNeeded = (range: Range, min = 0) => Math.min(1000, Math.max(min, range.native ? 0 : range.last))
+
+/**
+ * A mod figure over a range. The mod reports its own periods (`periods`; no "this month"), so this month comes from
+ * this month's finished days (`days`, newest first) and the other ranges from complete months (`months`, newest
+ * first): summed for amounts (Unity), averaged for rates and levels (kW, health).
+ */
+export function modAt(
+  range: Range,
+  src: { periods?: Partial<ModPeriods> | null; months?: number[] | null; days?: number[] | null; daysElapsed?: number },
+  agg: 'sum' | 'mean',
+): number | null {
+  if (range.native === 'thisMonth') {
+    const n = src.daysElapsed ?? 0
+    return agg === 'sum' ? (sumLast(src.days, n) ?? 0) : meanOf(src.days, n)
+  }
+  if (range.native) return src.periods?.[range.native as UnityPeriod] ?? null
+  return agg === 'sum' ? sumLast(src.months, range.last) : meanLast(src.months, range.last)
 }
 
 /** How many periods to request for a window. */

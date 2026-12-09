@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { globalPeriod } from '@/logic/period.svelte'
-  import { flowAt } from '@/lib/analysis'
+  import { globalRange } from '@/logic/period.svelte'
+  import { breakdownNote } from '@/lib/range'
+  import { RangeTotals } from '@/lib/live/rangeTotals.svelte'
   import { api } from '@/logic/api/client'
   import type { FlowSeries } from '@/logic/api/types'
   import Chart from '@/components/Chart/Chart.svelte'
@@ -15,7 +16,6 @@
     hasData,
     historyOf,
     lastsMonths,
-    periodMonths,
     stackSeries,
     uniqueBuildings,
   } from '@/lib/factoryFlows'
@@ -30,10 +30,12 @@
   const clock = getClock()
   const data = getGameData()
 
-  const period = $derived(globalPeriod.value)
-  // Charts follow the period (see lib/historyWindow): months around it, its year, or every year.
-  const win = $derived(historyWindow(period, clock.info?.date))
-  const periodLabel = $derived(globalPeriod.label)
+  const range = $derived(globalRange.at(clock.info?.date))
+  // Building breakdowns (sources) exist only for the game's own periods: the closest one (lib/range).
+  const period = $derived(range.breakdown)
+  // Charts follow the range (lib/range chartSpan).
+  const win = $derived(historyWindow(range, clock.info?.date))
+  const periodLabel = $derived(range.label)
 
   const SERIES = ['producedByMining', 'consumedAsFuel', 'produced', 'consumed'] as const
   const flows = new LiveResource(clock, () => null, async (_, signal) => (await api.stats({ series: [...SERIES] }, signal)).products)
@@ -55,10 +57,11 @@
   )
 
   const name = (id: string) => data.byId.get(id)?.name ?? id
-  const flow = (id: string, key: FlowSeries) => flowAt(flows.data?.[id]?.[key], period) ?? 0
+  const totals = new RangeTotals(clock, () => ({ range, series: [...SERIES] }), () => flows.data)
+  const flow = (id: string, key: FlowSeries) => totals.get(id, key) ?? 0
   const byPeriod = (list: string[], key: FlowSeries) => [...list].sort((a, b) => flow(b, key) - flow(a, key))
   const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : '–')
-  const months = $derived(periodMonths(period, clock.info?.date))
+  const months = $derived(range.months)
   const lasts = (id: string) => lastsMonths(data.stats[id]?.quantity, flow(id, 'consumedAsFuel'), months)
 
   const miners = (id: string) => handlers(lifetime.data, id, 'produced', (h) => !h.recipe)
@@ -189,7 +192,7 @@
         </Panel>
 
         {#if machines.length}
-          <Panel title="Mining buildings" note={periodLabel}>
+          <Panel title="Mining buildings" note={breakdownNote(range)}>
             <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
               {#each machines as m (m.id)}
                 <li class="flex items-center gap-3 rounded-ui bg-surface-2 p-3">

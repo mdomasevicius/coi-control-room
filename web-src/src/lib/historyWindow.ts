@@ -1,11 +1,8 @@
-// Charts on period-switched pages (Food, Settlements, Factory tabs) follow the selected period instead of always
-// showing the last 24 months:
-//   last / this month -> the last 12 months by month (context around the month)
-//   this year         -> this year's months so far
-//   last year         -> the 12 months of last year
-//   lifetime          -> every year, by year
+// Charts on range-switched pages follow the selected range (see lib/range chartSpan): the range itself, at least the
+// last 12 months for context, by year for long ranges and every year for the whole game.
 import { addPeriods, parseGameDate } from '@/logic/api/gameDate'
-import type { FlowPeriod, HistoryResponse } from '@/logic/api/types'
+import type { HistoryResponse } from '@/logic/api/types'
+import { chartSpan, type Range } from '@/lib/range'
 
 export interface HistoryWindow {
   resolution: 'month' | 'year'
@@ -20,19 +17,9 @@ export interface HistoryWindow {
   title: string
 }
 
-export function historyWindow(period: FlowPeriod, date: string | undefined): HistoryWindow {
-  const { year, month } = date ? parseGameDate(date) : { year: 1, month: 1 }
-  switch (period) {
-    case 'thisYear':
-      return { resolution: 'month', count: month - 1, from: 0, inProgress: true, title: `Y${year} so far` }
-    case 'lastYear':
-      // Months of last year are the first 12 points when asking for (months finished this year + 12).
-      return { resolution: 'month', count: month - 1 + 12, from: 0, to: 12, inProgress: false, title: `Y${year - 1}` }
-    case 'lifetime':
-      return { resolution: 'year', count: Math.max(0, year - 1), from: 0, inProgress: true, title: 'All years' }
-    default:
-      return { resolution: 'month', count: 12, from: 0, inProgress: true, title: 'Last 12 months' }
-  }
+export function historyWindow(range: Range, date: string | undefined): HistoryWindow {
+  const { resolution, count, title } = chartSpan(range, date)
+  return { resolution, count, from: 0, inProgress: true, title }
 }
 
 /** Stable key for refetching: changes only when what to request changes. */

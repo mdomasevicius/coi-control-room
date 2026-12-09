@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { globalPeriod } from '@/logic/period.svelte'
+  import { globalRange } from '@/logic/period.svelte'
+  import { RangeTotals } from '@/lib/live/rangeTotals.svelte'
   import ArrowRight from '@lucide/svelte/icons/arrow-right'
-  import { flowAt } from '@/lib/analysis'
   import { api } from '@/logic/api/client'
-  import type { FlowPeriod, FlowSeries } from '@/logic/api/types'
+  import type { FlowSeries } from '@/logic/api/types'
   import Chart from '@/components/Chart/Chart.svelte'
   import Icon from '@/components/Icon/Icon.svelte'
   import Panel from '@/components/Panel/Panel.svelte'
   import StatBand from '@/components/StatBand/StatBand.svelte'
   import Stat from '@/components/StatBand/Stat.svelte'
-  import { activeIds, formatMonths, hasData, historyOf, lastsMonths, periodMonths, stackSeries } from '@/lib/factoryFlows'
+  import { activeIds, formatMonths, hasData, historyOf, lastsMonths, stackSeries } from '@/lib/factoryFlows'
   import { formatNumber } from '@/lib/format'
   import { getClock, getGameData } from '@/lib/live/context'
   import { LiveResource } from '@/lib/live/resource.svelte'
@@ -21,10 +21,10 @@
   const clock = getClock()
   const data = getGameData()
 
-  const period = $derived(globalPeriod.value)
-  // Charts follow the period (see lib/historyWindow): months around it, its year, or every year.
-  const win = $derived(historyWindow(period, clock.info?.date))
-  const periodLabel = $derived(globalPeriod.label)
+  const range = $derived(globalRange.at(clock.info?.date))
+  // Charts follow the range (lib/range chartSpan).
+  const win = $derived(historyWindow(range, clock.info?.date))
+  const periodLabel = $derived(range.label)
 
   const SERIES = ['consumedByConstruction', 'consumedByMaintenance', 'producedByDeconstruction'] as const
   const flows = new LiveResource(clock, () => null, async (_, signal) => (await api.stats({ series: [...SERIES] }, signal)).products)
@@ -47,9 +47,10 @@
   )
 
   const name = (id: string) => data.byId.get(id)?.name ?? id
-  const flow = (id: string, key: FlowSeries, p: FlowPeriod = period) => flowAt(flows.data?.[id]?.[key], p) ?? 0
+  const totals = new RangeTotals(clock, () => ({ range, series: [...SERIES] }), () => flows.data)
+  const flow = (id: string, key: FlowSeries) => totals.get(id, key) ?? 0
   const total = (list: string[], key: FlowSeries) => list.reduce((a, id) => a + flow(id, key), 0)
-  const months = $derived(periodMonths(period, clock.info?.date))
+  const months = $derived(range.months)
   const lasts = (id: string, key: FlowSeries) => lastsMonths(data.stats[id]?.quantity, flow(id, key), months)
   const byPeriod = (list: string[], key: FlowSeries) => [...list].sort((a, b) => flow(b, key) - flow(a, key))
 

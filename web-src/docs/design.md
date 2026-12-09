@@ -84,9 +84,16 @@ always `tabular-nums` and right-aligned in tables (`num` utility).
 - **Page container:** `mx-auto w-full max-w-[110rem] px-4 py-5 sm:px-6`, left-aligned.
 - **Page header:** a `PageHeader` with the title, an optional one-line description, and page-level controls on the
   right.
-- **One period for the whole app:** the dropdown in the top bar (`src/logic/period.svelte.ts`, persisted). Pages
-  never get their own period switch; panels name the period in their note. Mod-backed pages build "this month"
-  themselves: grid rates average this month's finished days, Unity sums the game's this-month ledger.
+- **One date range for the whole app:** presets in the top bar (`src/lib/range.ts`, chosen in
+  `src/logic/period.svelte.ts`, persisted): a button row where the bar has room, a select elsewhere. Short labels
+  (MTD, 1M, 3M, 6M, 12M, YTD, All) with the full name as tooltip. A preset is data (`{ id, label, title, span }`);
+  adding one is a line in `PRESETS`. Pages never get their own range switch; panels name the range in their note.
+  - Totals: a range the game keeps itself (this month, last month, this year, lifetime) uses its figures; the rest
+    sum complete months of history (`RangeTotals`, `modAt`), so they don't reset when a month or year starts.
+  - Breakdowns (`sources`, per building) exist only for the game's periods: views use the closest one and say so
+    (`breakdownNote`, `BreakdownNotice`).
+  - Mod-backed pages build "this month" themselves: grid rates average this month's finished days, Unity sums the
+    game's this-month ledger.
 - **Key figures:** one `StatBand` (a continuous gauge cluster split by hairlines), never a row of separate cards.
 - **Overview is pictures first.** Its tiles are a label, one number and a picture of it: a `Bullet` (value on a
   track that is the whole scale, a tick for a threshold, the scale's top labelled at the end) and a 12-month
@@ -96,11 +103,8 @@ always `tabular-nums` and right-aligned in tables (`num` utility).
 - **Content:** `Panel`s in CSS grids with `gap-4`. Tables and lists may pair up in two columns at `lg:`/`xl:`.
   **Charts never sit side by side:** each chart takes the full panel width, stacked with `gap-8`. A year or more of
   periods needs the width.
-- **Charts follow the period** (`src/lib/historyWindow.ts`):
-  - last/this month → the last 12 months;
-  - this year → its months so far;
-  - last year → its 12 months;
-  - lifetime → per year.
+- **Charts follow the range** (`chartSpan` in `src/lib/range.ts`): the range itself but at least the last 12 months
+  for context, by month up to three years, by year beyond that, and every year for All.
 
   The panel heading names the window.
 - **Depth:** no shadows on panels. Depth comes from the bg → surface → surface-2 steps. Shadows are only for

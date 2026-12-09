@@ -9,9 +9,8 @@
   import Moon from '@lucide/svelte/icons/moon'
   import CalendarRange from '@lucide/svelte/icons/calendar-range'
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
-  import { PERIODS } from '@/lib/analysis'
-  import { globalPeriod } from '@/logic/period.svelte'
-  import type { FlowPeriod } from '@/logic/api/types'
+  import { PRESETS } from '@/lib/range'
+  import { globalRange } from '@/logic/period.svelte'
   import { api } from '@/logic/api/client'
   import { formatGameDate, parseGameDate } from '@/logic/api/gameDate'
   import { theme, type ThemePreference } from '@/logic/theme.svelte'
@@ -51,6 +50,8 @@
     { value: 'light', label: 'Light', icon: Sun, title: 'Theme: light' },
     { value: 'dark', label: 'Dark', icon: Moon, title: 'Theme: dark' },
   ]
+
+  const RANGE_OPTIONS: SegmentOption<string>[] = PRESETS.map((p) => ({ value: p.id, label: p.label, title: p.title }))
 
   const currentTheme = $derived(THEME_OPTIONS.find((o) => o.value === theme.preference) ?? THEME_OPTIONS[0])
   const nextTheme = $derived(THEME_OPTIONS[(THEME_OPTIONS.indexOf(currentTheme) + 1) % THEME_OPTIONS.length])
@@ -157,16 +158,24 @@
     </nav>
 
     <div class="ml-auto flex items-center gap-2">
-      <!-- The period every page shows: one app-wide choice, a native select so it stays compact and works on phones. -->
-      <label class="relative flex items-center" title="Period shown on every page">
-        <span class="sr-only">Period</span>
+      <!-- The date range every page shows: one app-wide choice (lib/range). A button row where the bar has room, a
+           compact native select elsewhere (it also works on phones). -->
+      <Segmented
+        class="max-[1799px]:hidden"
+        label="Date range shown on every page"
+        options={RANGE_OPTIONS}
+        value={globalRange.preset.id}
+        onchange={(id) => globalRange.set(id)}
+      />
+      <label class="relative flex items-center min-[1800px]:hidden" title="{globalRange.preset.title}: shown on every page">
+        <span class="sr-only">Date range</span>
         <CalendarRange size={15} class="pointer-events-none absolute left-2 text-ink-2 max-sm:hidden" aria-hidden="true" />
         <select
           class="h-8 cursor-pointer appearance-none rounded-ui border border-line-strong bg-surface py-0 pr-7 pl-2 text-sm font-medium text-ink hover:bg-surface-2 sm:pl-7"
-          value={globalPeriod.value}
-          onchange={(e) => globalPeriod.set(e.currentTarget.value as FlowPeriod)}
+          value={globalRange.preset.id}
+          onchange={(e) => globalRange.set(e.currentTarget.value)}
         >
-          {#each PERIODS as [value, label] (value)}<option {value}>{label}</option>{/each}
+          {#each PRESETS as p (p.id)}<option value={p.id} title={p.title}>{p.label}</option>{/each}
         </select>
         <ChevronDown size={14} class="pointer-events-none absolute right-2 text-ink-2" aria-hidden="true" />
       </label>

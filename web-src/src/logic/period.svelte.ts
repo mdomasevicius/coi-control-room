@@ -1,25 +1,28 @@
-import { PERIODS } from '@/lib/analysis'
+import { DEFAULT_PRESET, LEGACY_PRESET, PRESETS, resolveRange, type Preset, type Range } from '@/lib/range'
 import { load, save } from '@/lib/storage'
-import type { FlowPeriod } from '@/logic/api/types'
 
 const KEY = 'control-room:period'
 
-/**
- * The period every page shows (last month, this month, this year, last year, lifetime): one app-wide choice in the
- * top bar, persisted, instead of a switch per page. Charts follow it too (see lib/historyWindow, lib/modWindow).
- */
-class GlobalPeriod {
-  value = $state<FlowPeriod>(PERIODS.some(([p]) => p === load<FlowPeriod>(KEY, 'lastMonth')) ? load<FlowPeriod>(KEY, 'lastMonth') : 'lastMonth')
+const find = (id: string) => PRESETS.find((p) => p.id === (LEGACY_PRESET[id] ?? id))
 
-  set(period: FlowPeriod) {
-    this.value = period
-    save(KEY, period)
+/**
+ * The date range every page shows (see lib/range for the presets): one app-wide choice in the top bar, persisted,
+ * instead of a switch per page. Pages read `globalRange.at(date)` for the concrete months on the current game date.
+ */
+class GlobalRange {
+  preset = $state.raw<Preset>(find(load<string>(KEY, DEFAULT_PRESET)) ?? find(DEFAULT_PRESET)!)
+
+  set(id: string) {
+    const p = find(id)
+    if (!p) return
+    this.preset = p
+    save(KEY, p.id)
   }
 
-  /** "last month", for notes next to panel titles. */
-  get label() {
-    return PERIODS.find(([p]) => p === this.value)![1].toLowerCase()
+  /** The range on the game date `date` ("Y-M-D"). */
+  at(date: string | undefined): Range {
+    return resolveRange(this.preset, date)
   }
 }
 
-export const globalPeriod = new GlobalPeriod()
+export const globalRange = new GlobalRange()

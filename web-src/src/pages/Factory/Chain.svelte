@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { globalPeriod } from '@/logic/period.svelte'
+  import { globalRange } from '@/logic/period.svelte'
+  import BreakdownNotice from '@/components/BreakdownNotice/BreakdownNotice.svelte'
   import X from '@lucide/svelte/icons/x'
   import { api } from '@/logic/api/client'
   import Button from '@/components/Button/Button.svelte'
@@ -16,7 +17,9 @@
   const clock = getClock()
   const data = getGameData()
 
-  const period = $derived(globalPeriod.value)
+  // The game has sources only for its own periods: the one closest to the range (lib/range).
+  const range = $derived(globalRange.at(clock.info?.date))
+  const period = $derived(range.breakdown)
 
   let focus = $state<string>(load('factory.chain.focus', ''))
   $effect(() => save('factory.chain.focus', focus))
@@ -136,6 +139,7 @@
         </Button>
       {/if}
     </div>
+    <BreakdownNotice {range} />
   </div>
 
   <section class="min-w-0 rounded-ui border border-line bg-surface">

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { globalPeriod } from '@/logic/period.svelte'
+  import { globalRange } from '@/logic/period.svelte'
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import { api } from '@/logic/api/client'
   import type { ComputingResponse, ElectricityResponse, ModPeriods, PowerHistoryResponse } from '@/logic/api/types'
@@ -11,7 +11,7 @@
   import BuildingTable, { type BuildingRow } from './BuildingTable.svelte'
   import { getClock } from '@/lib/live/context'
   import { LiveResource } from '@/lib/live/resource.svelte'
-  import { formatComputing, formatPower, fromMod, gridSurplus, lastMonths, meanOf, modWindow, thisMonthDays, windowCount, windowed } from '@/lib/modWindow'
+  import { formatComputing, formatPower, fromMod, gridSurplus, lastMonths, modAt, modWindow, monthsNeeded, thisMonthDays, windowCount, windowed } from '@/lib/modWindow'
   import { untrack } from 'svelte'
 
   // One of the colony's two grids, electricity or computing, each its own page. The game's /api/v1 has neither (they
@@ -24,11 +24,12 @@
   const isElectricity = untrack(() => kind === 'electricity')
   const title = isElectricity ? 'Electricity' : 'Computing'
 
-  // The app-wide period. The game's grid stats have no "this month"; it's the average of this month's finished days.
-  const period = $derived(globalPeriod.value)
-  const periodLabel = $derived(globalPeriod.label)
+  // The app-wide range. The game's grid stats have no "this month" (it's the average of this month's finished days),
+  // and ranges it doesn't keep average the complete months (lib/modWindow modAt).
+  const range = $derived(globalRange.at(clock.info?.date))
+  const periodLabel = $derived(range.label)
   const days = $derived(thisMonthDays(clock.info?.date))
-  const win = $derived(modWindow(period, clock.info?.date))
+  const win = $derived(modWindow(range, clock.info?.date))
 
   // Only this page's grid is fetched; the other resource stays idle (null key).
   const mine = (is: boolean) => () => (is ? 'now' : null)
@@ -46,19 +47,20 @@
   const computingHistory = new LiveResource(clock, historyKey(!isElectricity), async (key, signal) =>
     key ? fromMod('Computing', () => api.computingHistory(split(key)[0], Number(split(key)[1]), signal)) : null,
   )
-  const dayKey = (is: boolean) => () => (is && period === 'thisMonth' && days > 0 ? String(days) : null)
+  const dayKey = (is: boolean) => () => (is && range.native === 'thisMonth' && days > 0 ? String(days) : null)
   const electricityDays = new LiveResource(clock, dayKey(isElectricity), async (key, signal) =>
     key ? fromMod('Electricity', () => api.electricityHistory('days', Number(key), signal)) : null,
   )
   const computingDays = new LiveResource(clock, dayKey(!isElectricity), async (key, signal) =>
     key ? fromMod('Computing', () => api.computingHistory('days', Number(key), signal)) : null,
   )
-  // Trend columns always show the last 12 completed months.
-  const electricityMonthly = new LiveResource(clock, mine(isElectricity), async (key, signal) =>
-    key ? fromMod('Electricity', () => api.electricityHistory('months', 12, signal)) : null,
+  // Complete months: the trend columns show the last 12, and ranges the game doesn't keep average theirs.
+  const monthKey = (is: boolean) => () => (is ? monthsNeeded(range, 12) : null)
+  const electricityMonthly = new LiveResource(clock, monthKey(isElectricity), async (n, signal) =>
+    n ? fromMod('Electricity', () => api.electricityHistory('months', n, signal)) : null,
   )
-  const computingMonthly = new LiveResource(clock, mine(!isElectricity), async (key, signal) =>
-    key ? fromMod('Computing', () => api.computingHistory('months', 12, signal)) : null,
+  const computingMonthly = new LiveResource(clock, monthKey(!isElectricity), async (n, signal) =>
+    n ? fromMod('Computing', () => api.computingHistory('months', n, signal)) : null,
   )
 
   // ---- one view model for both grids ----
@@ -78,9 +80,9 @@
     usedLabel: string
   }
 
-  /** A period average; this month is the mean of this month's finished days (`daily`, newest first). */
-  const at = (p: ModPeriods | null | undefined, daily?: number[] | null) =>
-    period === 'thisMonth' ? meanOf(daily, days) : (p?.[period] ?? 0)
+  /** An average over the range, from the game's period figures, this month's days or complete months (newest first). */
+  const at = (p: ModPeriods | null | undefined, daily?: number[] | null, monthly?: number[] | null) =>
+    modAt(range, { periods: p, days: daily, daysElapsed: days, months: monthly }, 'mean') ?? 0
   const dayValues = (h: PowerHistoryResponse | null, side: 'producers' | 'consumers', id: string) => h?.[side].find((x) => x.id === id)?.values
   const trendOf = (h: PowerHistoryResponse | null, side: 'producers' | 'consumers', id: string) => {
     const s = h?.[side].find((x) => x.id === id)
@@ -110,11 +112,11 @@
         used: e.now.consumed,
         demanded: e.now.demanded,
         capacity: e.now.capacity,
-        usedAvg: at(e.consumption, electricityDays.data?.consumption),
-        capacityAvg: at(e.capacity, electricityDays.data?.capacity),
+        usedAvg: at(e.consumption, electricityDays.data?.consumption, electricityMonthly.data?.consumption),
+        capacityAvg: at(e.capacity, electricityDays.data?.capacity, electricityMonthly.data?.capacity),
         usedLabel: 'Consumed',
-        producers: present(e.producers.map((p) => ({ id: p.id, name: p.name, count: p.count, now: p.produced, average: at(p.average, dayValues(electricityDays.data, 'producers', p.id)), trend: trendOf(electricityMonthly.data, 'producers', p.id) }))),
-        consumers: present(e.consumers.map((c) => ({ id: c.id, name: c.name, count: c.count, now: c.consumed, demanded: c.demanded, average: at(c.average, dayValues(electricityDays.data, 'consumers', c.id)), trend: trendOf(electricityMonthly.data, 'consumers', c.id) }))),
+        producers: present(e.producers.map((p) => ({ id: p.id, name: p.name, count: p.count, now: p.produced, average: at(p.average, dayValues(electricityDays.data, 'producers', p.id), dayValues(electricityMonthly.data, 'producers', p.id)), trend: trendOf(electricityMonthly.data, 'producers', p.id) }))),
+        consumers: present(e.consumers.map((c) => ({ id: c.id, name: c.name, count: c.count, now: c.consumed, demanded: c.demanded, average: at(c.average, dayValues(electricityDays.data, 'consumers', c.id), dayValues(electricityMonthly.data, 'consumers', c.id)), trend: trendOf(electricityMonthly.data, 'consumers', c.id) }))),
         chart: chartOf(electricityHistory.data, electricityHistory.data?.consumption, 'Consumed'),
       })
     }
@@ -127,11 +129,11 @@
         used: c.now.demanded,
         demanded: c.now.demanded,
         capacity: c.now.capacity,
-        usedAvg: at(c.demand, computingDays.data?.demand),
-        capacityAvg: at(c.capacity, computingDays.data?.capacity),
+        usedAvg: at(c.demand, computingDays.data?.demand, computingMonthly.data?.demand),
+        capacityAvg: at(c.capacity, computingDays.data?.capacity, computingMonthly.data?.capacity),
         usedLabel: 'Consumed',
-        producers: present(c.producers.map((p) => ({ id: p.id, name: p.name, count: p.count, now: p.produced, average: at(p.average, dayValues(computingDays.data, 'producers', p.id)), trend: trendOf(computingMonthly.data, 'producers', p.id) }))),
-        consumers: present(c.consumers.map((x) => ({ id: x.id, name: x.name, count: x.count, now: x.consumed, demanded: x.demanded, average: at(x.average, dayValues(computingDays.data, 'consumers', x.id)), trend: trendOf(computingMonthly.data, 'consumers', x.id) }))),
+        producers: present(c.producers.map((p) => ({ id: p.id, name: p.name, count: p.count, now: p.produced, average: at(p.average, dayValues(computingDays.data, 'producers', p.id), dayValues(computingMonthly.data, 'producers', p.id)), trend: trendOf(computingMonthly.data, 'producers', p.id) }))),
+        consumers: present(c.consumers.map((x) => ({ id: x.id, name: x.name, count: x.count, now: x.consumed, demanded: x.demanded, average: at(x.average, dayValues(computingDays.data, 'consumers', x.id), dayValues(computingMonthly.data, 'consumers', x.id)), trend: trendOf(computingMonthly.data, 'consumers', x.id) }))),
         chart: chartOf(computingHistory.data, computingHistory.data?.demand, 'Consumed'),
       })
     }

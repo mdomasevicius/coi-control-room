@@ -1,7 +1,8 @@
 <script lang="ts">
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import { api } from '@/logic/api/client'
-  import type { FlowPeriod, PopRecord, SettlementInfo, UnityPeriod } from '@/logic/api/types'
+  import type { PopRecord, SettlementInfo } from '@/logic/api/types'
+  import type { Range } from '@/lib/range'
   import Chart, { type ChartSeries } from '@/components/Chart/Chart.svelte'
   import Panel from '@/components/Panel/Panel.svelte'
   import StatBand from '@/components/StatBand/StatBand.svelte'
@@ -14,12 +15,11 @@
   // Population and health, from the ControlRoom mod (the game's /api/v1 has neither): headcount, housing and the
   // problems that need action (homeless, starving, disease), what raised and lowered health last month, health over
   // time, and each settlement's needs. Without the mod this section renders nothing; the rest of the page still works.
-  let { period }: { period: FlowPeriod } = $props()
+  let { range }: { range: Range } = $props()
 
   const clock = getClock()
-  // The mod's stats have no "this month" per category; this month's charts show the same window as last month.
-  const modPeriod = $derived<UnityPeriod>(period === 'thisMonth' ? 'lastMonth' : period)
-  const win = $derived(modWindow(modPeriod, clock.info?.date))
+  // Charts follow the range (lib/range chartSpan).
+  const win = $derived(modWindow(range, clock.info?.date))
 
   const pop = new LiveResource(clock, () => null, (_, signal) => optionalMod(() => api.population(signal)))
   const history = new LiveResource(
