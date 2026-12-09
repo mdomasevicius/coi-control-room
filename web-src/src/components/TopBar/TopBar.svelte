@@ -96,8 +96,11 @@
   function onWindowKey(e: KeyboardEvent) {
     if (e.key === 'Escape' && menuOpen) menuOpen = false
   }
+  // Use the path captured at dispatch, not e.target: by the time the click reaches the window, the burger's toggle
+  // has already re-rendered its icon (Menu ↔ X), so a click on the icon has a target no longer in the document and
+  // `bar.contains(e.target)` would read it as an outside click and close the menu it just opened.
   function onWindowClick(e: MouseEvent) {
-    if (menuOpen && !bar.contains(e.target as Node)) menuOpen = false
+    if (menuOpen && !e.composedPath().includes(bar)) menuOpen = false
   }
 
   export async function send(fn: () => Promise<{ ok: boolean; error: string }>) {
@@ -125,7 +128,7 @@
 
 <header bind:this={bar} class="sticky top-0 z-10 border-b border-line bg-surface/95 backdrop-blur-sm">
   <div class="flex h-12 items-center gap-2 px-3 sm:px-4 min-[1440px]:gap-6">
-    <!-- Below 1100px the page links (seven of them) fold into a menu; the bar keeps a single row. -->
+    <!-- Below 1440px the page links fold into a menu; the bar keeps a single row. -->
     <Button
       variant="ghost"
       size="icon"
