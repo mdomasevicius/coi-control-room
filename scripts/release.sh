@@ -58,7 +58,9 @@ notes=$(
   echo "Control Room $version for Captain of Industry."
   echo
   echo "Install: unzip into the game's Mods folder, enable **Control Room**, load a save, run \`web_api_start\` in the"
-  echo "game console, then open http://127.0.0.1:3073/control-room."
+  echo "game console, then copy \`127.0.0.1:3073/control-room\` into your browser's address bar and bookmark it. Clicking a"
+  echo "link to it on a website (like this one) shows \"Requests from other sites are not allowed\": the game only opens the"
+  echo "dashboard from an address you type, paste or bookmark."
   echo
   if [[ -n $previous ]]; then echo "## Changes since $previous"; else echo "## Changes"; fi
   echo
