@@ -61,7 +61,7 @@
 		<PropertyGroup>
 			<ModDir>$(COI_MODS)/$(AssemblyName)</ModDir>
 		</PropertyGroup>
-		<Copy SourceFiles="manifest.json;$(TargetPath);$(TargetDir)$(AssemblyName).pdb" DestinationFolder="$(ModDir)" SkipUnchangedFiles="true" />
+		<Copy SourceFiles="manifest.json;assets/thumbnail.png;$(TargetPath);$(TargetDir)$(AssemblyName).pdb" DestinationFolder="$(ModDir)" SkipUnchangedFiles="true" />
 		<Message Importance="high" Text="Deployed $(AssemblyName) $(ManifestVersion) to $(ModDir)" />
 	</Target>
 </Project>

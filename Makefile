@@ -48,7 +48,7 @@ STAGE := $(patsubst %/,%,$(dir $(COI_MODS)))/.$(MOD)-staging
 deploy: build ## Build everything, then swap the new mod into the Mods folder in one step (all or nothing)
 	@test -d "$(COI_MODS)" || { echo "Mods folder not found: $(COI_MODS)"; exit 1; }
 	@rm -rf -- "$(STAGE)" && mkdir -p "$(STAGE)/$(MOD)"
-	cp manifest.json "bin/$(CONFIG)/$(MOD).dll" "bin/$(CONFIG)/$(MOD).pdb" "$(STAGE)/$(MOD)/"
+	cp manifest.json assets/thumbnail.png "bin/$(CONFIG)/$(MOD).dll" "bin/$(CONFIG)/$(MOD).pdb" "$(STAGE)/$(MOD)/"
 	@set -e; new="$(STAGE)/$(MOD)"; dst="$(COI_MODS)/$(MOD)"; \
 	if [ ! -e "$$dst" ]; then mv -T -- "$$new" "$$dst"; \
 	elif mv --exchange -T -- "$$new" "$$dst" 2>/dev/null; then :; \
@@ -68,7 +68,7 @@ clean: ## Delete build output
 
 dist: build ## Make dist/ControlRoom_<version>.zip for sharing (mod folder as the zip root)
 	@rm -rf dist && mkdir -p "dist/$(MOD)"
-	cp manifest.json "bin/$(CONFIG)/$(MOD).dll" "dist/$(MOD)/"
+	cp manifest.json assets/thumbnail.png "bin/$(CONFIG)/$(MOD).dll" "dist/$(MOD)/"
 	cd dist && bsdtar -a -cf "$(MOD)_$(VERSION).zip" "$(MOD)"
 	@echo "dist/$(MOD)_$(VERSION).zip"
 
