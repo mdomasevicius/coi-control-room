@@ -165,7 +165,8 @@
       ids ? (await api.history({ ids: ids.split(','), series: ['produced', 'consumed'], count: 12 }, signal)).products : {},
   )
 
-  // Reorder mode for the pinned list; moves are sent to the game (PinnedProductReorderCmd).
+  // Pinned rows can always be dragged on wide screens; phones (no drag on touch) get a reorder mode with up/down
+  // buttons. Moves are sent to the game (PinnedProductReorderCmd).
   let reordering = $state(false)
 
   const waiting = $derived(clock.error ? 'Waiting for the game…' : 'Loading…')
@@ -243,6 +244,7 @@
         {/if}
         {#if pinned.length > 1 && !READ_ONLY}
           <Button
+            class="md:hidden"
             size="sm"
             variant={reordering ? 'selected' : 'ghost'}
             aria-pressed={reordering}
@@ -268,7 +270,7 @@
           totals={data.totals}
           trends={trends.data}
           {reordering}
-          reorder={(id, i) => void data.reorderPin(id, i)}
+          reorder={READ_ONLY ? undefined : (id, i) => void data.reorderPin(id, i)}
         />
       {/if}
     </Panel>

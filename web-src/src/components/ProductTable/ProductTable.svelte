@@ -40,6 +40,7 @@
   import ChevronUp from '@lucide/svelte/icons/chevron-up'
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import GripVertical from '@lucide/svelte/icons/grip-vertical'
+  import { tick } from 'svelte'
 
   type SortKey = 'order' | 'name' | 'kind' | 'quantity' | 'fill' | 'produced' | 'consumed' | 'net'
 
@@ -66,9 +67,12 @@
     showKind?: boolean
     defaultSort?: SortKey
     caption: string
-    /** Reorder mode: rows in the given order, dragged by a grip or moved with up/down buttons; sorting is paused. */
+    /** Reorder mode (phones): rows in the given order, moved with up/down buttons; sorting is paused. */
     reordering?: boolean
-    /** Called with the product and its new 0-based position. */
+    /**
+     * Called with the product and its new 0-based position. When given, table rows can always be dragged (or moved
+     * with Alt+Up/Down) while the table is in its given order.
+     */
     reorder?: (id: string, newIndex: number) => void
     /** Checkbox per row (e.g. to pick products to compare); ignored while reordering. */
     selectable?: boolean
@@ -110,6 +114,9 @@
     }
   }
 
+  /** Rows can be dragged: in reorder mode, or whenever the table shows the given order. */
+  const draggable = $derived(!!reorder && (reordering || sortKey === 'order'))
+
   // Optimistic order while reordering: moves show at once, and the next data refresh (the game's real order) resets it.
   let optimistic = $state<string[] | null>(null)
   $effect(() => {
@@ -132,7 +139,7 @@
 
   // Top half of a row inserts before it, bottom half after it, so the end of the list is reachable too.
   function onDragOver(e: DragEvent, idx: number) {
-    if (!reordering || dragId === null) return
+    if (!draggable || dragId === null) return
     e.preventDefault()
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     dropAt = e.clientY > r.top + r.height / 2 ? idx + 1 : idx
@@ -159,7 +166,7 @@
   }
 
   const rows = $derived.by(() => {
-    if (reordering) {
+    if (reordering || (reorder && sortKey === 'order')) {
       if (!optimistic) return products
       const byId = new Map(products.map((p) => [p.id, p]))
       return optimistic.map((id) => byId.get(id)).filter((p) => p !== undefined)
@@ -173,12 +180,29 @@
     })
   })
 
+  const firstDir = (key: SortKey) => (key === 'name' || key === 'kind' || key === 'order' ? 1 : -1)
+
+  /** First click sorts, the second reverses, the third goes back to the default order (e.g. the pinned order). */
   function sortBy(key: SortKey) {
-    if (sortKey === key) sortDir = sortDir === 1 ? -1 : 1
-    else {
+    if (sortKey !== key) {
       sortKey = key
-      sortDir = key === 'name' || key === 'kind' ? 1 : -1
+      sortDir = firstDir(key)
+    } else if (sortDir === firstDir(key) || key === defaultSort) sortDir = sortDir === 1 ? -1 : 1
+    else {
+      sortKey = defaultSort
+      sortDir = firstDir(defaultSort)
     }
+  }
+
+  /** Alt+Up/Down on a row (focus on its link or pin button) moves it, keeping the focus on the same element. */
+  function onRowKey(e: KeyboardEvent, id: string, idx: number) {
+    if (!draggable || reordering || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+    e.preventDefault()
+    const to = e.key === 'ArrowUp' ? idx - 1 : idx + 1
+    if (to < 0 || to >= rows.length) return
+    const focused = document.activeElement
+    move(id, to)
+    if (focused instanceof HTMLElement) void tick().then(() => focused.isConnected && focused.focus())
   }
 
   const ariaSort = (key: SortKey) =>
@@ -288,7 +312,7 @@
     <thead>
       <tr>
         {#if checks}<th class="w-9 pr-0"><span class="sr-only">Select</span></th>{/if}
-        <th class={reordering ? 'w-24 pr-0' : 'w-9 pr-0'}><span class="sr-only">{reordering ? 'Order' : 'Pinned'}</span></th>
+        <th class={reordering ? 'w-24 pr-0' : reorder ? 'w-14 pr-0' : 'w-9 pr-0'}><span class="sr-only">{reordering ? 'Order' : 'Pinned'}</span></th>
         {@render th('name', 'Product')}
         {#if showKind}{@render th('kind', 'Kind')}{/if}
         {@render th('quantity', 'Quantity', true)}
@@ -306,18 +330,27 @@
         {@const t = trends?.[p.id]}
         <tr
           class={[
+            'group/row',
             reordering ? 'cursor-grab' : 'cursor-pointer',
             dragId === p.id && 'opacity-40',
             dropLine(idx) === 'top' && '[&>td]:shadow-[inset_0_3px_0_var(--text)]',
             dropLine(idx) === 'bottom' && '[&>td]:shadow-[inset_0_-3px_0_var(--text)]',
           ]}
           onclick={(e) => openRow(e, p.id)}
-          draggable={reordering}
+          draggable={draggable}
           ondragstart={(e) => {
+            if (!draggable) return
             dragId = p.id
-            e.dataTransfer?.setData('text/plain', p.id)
-            if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+            const dt = e.dataTransfer
+            if (!dt) return
+            dt.setData('text/plain', p.id)
+            dt.effectAllowed = 'move'
+            // The whole row as the drag image, also when the drag starts on its icon or link.
+            const row = e.currentTarget
+            const r = row.getBoundingClientRect()
+            dt.setDragImage(row, e.clientX - r.left, e.clientY - r.top)
           }}
+          onkeydown={(e) => onRowKey(e, p.id, idx)}
           ondragover={(e) => onDragOver(e, idx)}
           ondrop={(e) => {
             e.preventDefault()
@@ -326,15 +359,29 @@
           ondragend={() => ((dragId = null), (dropAt = null))}
         >
           {#if checks}<td class="w-9 pr-0 pl-2">{@render checkbox(p.id, p.name)}</td>{/if}
-          <td class={reordering ? 'w-24 pr-0 pl-2' : 'w-9 pr-0 pl-2'}>
+          <td class={reordering ? 'w-24 pr-0 pl-2' : reorder ? 'w-14 pr-0 pl-0.5' : 'w-9 pr-0 pl-2'}>
             {#if reordering}
               {@render moveControls(p.id, p.name, idx)}
+            {:else if reorder}
+              <span class="flex items-center">
+                <span
+                  class={['flex text-muted', draggable ? 'cursor-grab opacity-40 group-hover/row:opacity-100' : 'invisible']}
+                  title="Drag to reorder (or Alt+Up/Down)"
+                  aria-hidden="true"><GripVertical size={16} /></span
+                >
+                <PinButton id={p.id} name={p.name} />
+              </span>
             {:else}
               <PinButton id={p.id} name={p.name} />
             {/if}
           </td>
           <td>
-            <a class="group flex w-fit items-center gap-2 font-medium text-ink" href={href.product(p.id)}>
+            <a
+              class="group flex w-fit items-center gap-2 font-medium text-ink"
+              href={href.product(p.id)}
+              draggable={draggable ? 'false' : undefined}
+              aria-keyshortcuts={draggable && !reordering ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+            >
               <Icon id={p.id} size={20} />
               <span class="group-hover:underline">{p.name}</span>
             </a>
